@@ -482,13 +482,31 @@ button.danger {
       <h2>日志与排障诊断包 <span class="badge sm" id="logCountBadge">0 条</span></h2>
       <span class="row tight">
         <button id="btnRecToggle" class="sm" disabled>⏺ 车上录制 (2s)</button>
-        <button id="btnExportDiag" class="primary sm">📥 下载诊断包</button>
-        <button id="btnCopyDiag" class="sm">📋 复制诊断包</button>
+        <button id="btnUploadGh" class="primary sm">☁️ 上传到 GitHub</button>
+        <button id="btnExportDiag" class="sm">📥 下载</button>
+        <button id="btnCopyDiag" class="sm">📋 复制</button>
         <button id="btnRestoreLog" class="ghost sm hidden">恢复上次</button>
         <button id="btnClearLog" class="ghost sm">清空</button>
       </span>
     </div>
-    <p class="hint" id="diagTip">刷写失败或车上调试异常时，点「下载诊断包」或「复制诊断包」发给我即可精准定位修复（含 BLE 帧、CAN 报文在线、门控状态与报错堆栈，自动防刷新丢失）。</p>
+    <div class="eu-grp" style="margin-top:0;">
+      <div class="delay-row" style="margin-bottom:6px;">
+        <input id="diagNoteInput" type="text" placeholder="可选：简述遇到的问题（如：召唤无反应 / 没看到开关）">
+      </div>
+      <details id="ghCfgFold">
+        <summary style="cursor:pointer;font-size:12px;color:var(--dim);">GitHub 自动上传设置（密钥仅存本机浏览器，不写入网页源码） <span class="badge sm" id="ghTokenBadge">未配置</span></summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+          <div class="delay-row">
+            <input id="ghRepoInput" type="text" value="la-cctv/xtbox-eueap-flasher" placeholder="owner/repo">
+          </div>
+          <div class="delay-row">
+            <input id="ghTokenInput" type="password" placeholder="粘贴 GitHub Token（勾选 repo 权限，仅存手机本地）">
+            <button type="button" id="btnSaveGhToken" class="primary sm">保存密钥</button>
+          </div>
+        </div>
+      </details>
+    </div>
+    <p class="hint" id="diagTip">刷写失败或车上调试异常时，点「☁️ 上传到 GitHub」会把完整诊断包自动存入仓库 <code>logs/</code> 目录，你只需告诉我“已上传”，我就能直接拉取分析并修复。</p>
     <div id="logBox" class="logbox"></div>
   </section>
 
@@ -1564,6 +1582,7 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
       reportVersion: 'xtbox-diag-v1',
       generatedAt: new Date().toISOString(),
       sourceSavedAt: src.savedAt || null,
+      userNote: ($('diagNoteInput') && $('diagNoteInput').value.trim()) || '',
       url: String(window.location && window.location.href || ''),
       userAgent: String(navigator && navigator.userAgent || ''),
       webBluetoothSupported: BLE.supported(),
@@ -1634,6 +1653,75 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     var btn = $('btnRecToggle');
     if (btn) { btn.textContent = '⏺ 车上录制 (2s)'; btn.classList.remove('danger'); }
     if (reason) log('车上遥测录制已停止（' + reason + '），共录制 ' + S.snapshots.length + ' 条快照', 'warn');
+  }
+
+  var LS_GH_TOKEN = 'xtbox_gh_token_v1';
+  var LS_GH_REPO  = 'xtbox_gh_repo_v1';
+
+  function utf8ToBase64(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function refreshGhBadge() {
+    var tok = '';
+    try { tok = localStorage.getItem(LS_GH_TOKEN) || ''; } catch (e) {}
+    if (tok) setBadge('ghTokenBadge', '已配置 ✓', 'ok');
+    else setBadge('ghTokenBadge', '未配置', 'warn');
+  }
+
+  function uploadDiagnosticToGitHub() {
+    var tok = '', repo = 'la-cctv/xtbox-eueap-flasher';
+    try {
+      tok = (localStorage.getItem(LS_GH_TOKEN) || '').trim();
+      repo = (localStorage.getItem(LS_GH_REPO) || ($('ghRepoInput') && $('ghRepoInput').value) || repo).trim();
+    } catch (e) {}
+    if (!tok) {
+      if ($('ghCfgFold')) $('ghCfgFold').open = true;
+      log('请先在上方「GitHub 自动上传设置」中粘贴一次 GitHub Token 并点击「保存密钥」', 'warn');
+      return;
+    }
+    var btn = $('btnUploadGh');
+    if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
+    var txt = buildDiagnosticReport();
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    var fname = 'logs/diag-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' +
+                pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.txt';
+    var note = ($('diagNoteInput') && $('diagNoteInput').value.trim()) || 'runtime diagnostic log';
+    var apiUrl = 'https://api.github.com/repos/' + repo + '/contents/' + fname;
+    log('正在上传诊断日志到 GitHub：' + repo + '/' + fname + ' …');
+    fetch(apiUrl, {
+      method: 'PUT',
+      headers: {
+        'Authorization': 'token ' + tok,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: 'diag: ' + note + ' (' + fname + ')',
+        content: utf8ToBase64(txt),
+        branch: 'main',
+      }),
+    }).then(function (resp) {
+      return resp.json().then(function (data) { return { ok: resp.ok, status: resp.status, data: data }; });
+    }).then(function (r) {
+      if (r.ok) {
+        log('✓ 诊断日志已上传到 GitHub：' + fname + '（直接告诉我「已上传」即可分析修复）', 'ok');
+      } else {
+        log('上传 GitHub 失败（HTTP ' + r.status + '）：' + (r.data && r.data.message ? r.data.message : JSON.stringify(r.data)), 'err');
+        if (r.status === 401 || r.status === 403) {
+          if ($('ghCfgFold')) $('ghCfgFold').open = true;
+          log('提示：Token 可能已过期或被吊销，请重新生成勾选 repo 权限的 Token 并保存。', 'warn');
+        }
+      }
+    }).catch(function (e) {
+      log('上传 GitHub 网络出错：' + e.message, 'err');
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '☁️ 上传到 GitHub'; }
+    });
   }
 
   function toggleRecording() {
@@ -2381,6 +2469,27 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
       if (ev.target === $('tlsscRestoreModal')) closeRestoreModal();
     });
     $('btnRecToggle').addEventListener('click', toggleRecording);
+    $('btnUploadGh').addEventListener('click', uploadDiagnosticToGitHub);
+    $('btnSaveGhToken').addEventListener('click', function () {
+      var tok = ($('ghTokenInput') && $('ghTokenInput').value || '').trim();
+      var repo = ($('ghRepoInput') && $('ghRepoInput').value || 'la-cctv/xtbox-eueap-flasher').trim();
+      try {
+        if (tok) localStorage.setItem(LS_GH_TOKEN, tok);
+        if (repo) localStorage.setItem(LS_GH_REPO, repo);
+      } catch (e) {
+        log('保存本地密钥失败：' + e.message, 'err');
+        return;
+      }
+      if ($('ghTokenInput')) $('ghTokenInput').value = '';
+      if ($('ghCfgFold')) $('ghCfgFold').open = false;
+      refreshGhBadge();
+      log('GitHub 上传密钥已仅保存在本机浏览器 ✓，现在可直接点「☁️ 上传到 GitHub」', 'ok');
+    });
+    try {
+      var savedRepo = localStorage.getItem(LS_GH_REPO);
+      if (savedRepo && $('ghRepoInput')) $('ghRepoInput').value = savedRepo;
+    } catch (e) {}
+    refreshGhBadge();
     $('btnExportDiag').addEventListener('click', downloadDiagnosticReport);
     $('btnCopyDiag').addEventListener('click', copyDiagnosticReport);
     $('btnClearLog').addEventListener('click', function () {
