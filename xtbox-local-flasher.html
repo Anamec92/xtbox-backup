@@ -1621,6 +1621,11 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     try {
       tok = (localStorage.getItem(LS_GH_TOKEN) || '').trim();
       repo = (localStorage.getItem(LS_GH_REPO) || ($('ghRepoInput') && $('ghRepoInput').value) || repo).trim();
+      if (repo === 'la-cctv/xtbox-eueap-flasher') {
+        repo = 'la-cctv/xtbox-r79-flasher';
+        localStorage.setItem(LS_GH_REPO, repo);
+        if ($('ghRepoInput')) $('ghRepoInput').value = repo;
+      }
     } catch (e) {}
     if (!tok) {
       if ($('ghCfgFold')) $('ghCfgFold').open = true;
@@ -2252,6 +2257,10 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     });
     try {
       var savedRepo = localStorage.getItem(LS_GH_REPO);
+      if (savedRepo === 'la-cctv/xtbox-eueap-flasher') {
+        savedRepo = 'la-cctv/xtbox-r79-flasher';
+        localStorage.setItem(LS_GH_REPO, savedRepo);
+      }
       if (savedRepo && $('ghRepoInput')) $('ghRepoInput').value = savedRepo;
     } catch (e) {}
     refreshGhBadge();
