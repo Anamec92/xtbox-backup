@@ -476,15 +476,19 @@ button.danger {
     <p class="msg" id="otaMsg"></p>
   </section>
 
-  <!-- 日志 -->
+  <!-- 日志与排障诊断 -->
   <section class="card">
     <div class="hd">
-      <h2>日志</h2>
+      <h2>日志与排障诊断包 <span class="badge sm" id="logCountBadge">0 条</span></h2>
       <span class="row tight">
-        <button id="btnCopyLog" class="ghost sm">复制</button>
+        <button id="btnRecToggle" class="sm" disabled>⏺ 车上录制 (2s)</button>
+        <button id="btnExportDiag" class="primary sm">📥 下载诊断包</button>
+        <button id="btnCopyDiag" class="sm">📋 复制诊断包</button>
+        <button id="btnRestoreLog" class="ghost sm hidden">恢复上次</button>
         <button id="btnClearLog" class="ghost sm">清空</button>
       </span>
     </div>
+    <p class="hint" id="diagTip">刷写失败或车上调试异常时，点「下载诊断包」或「复制诊断包」发给我即可精准定位修复（含 BLE 帧、CAN 报文在线、门控状态与报错堆栈，自动防刷新丢失）。</p>
     <div id="logBox" class="logbox"></div>
   </section>
 
@@ -1446,12 +1450,21 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
   var X = window.XTProto, OTA = window.XTOta, BLE = window.XTBle;
   var BUILTIN_PRESETS = window.__BUILTIN_FW__ || [];
 
+  var LOG_MAX = 3000;
+  var SNAP_MAX = 180;
+  var LS_KEY = 'xtbox_last_diag_v1';
+  var _saveTimer = null;
+
   var S = {
     device: null, sess: null, connected: false,
-    fwBytes: null, fwName: '', fwPrecheckOk: false,
+    fwBytes: null, fwName: '', fwPrecheckOk: false, fwMeta: null,
     busy: false, otaRunning: false,
+    lastVerRes: null,
     lastSwRes: null,
     lastEuRes: null,
+    recording: false, recTimer: null, recBusy: false,
+    snapshots: [],
+    errors: [],
     logs: [],
   };
 
@@ -1459,7 +1472,8 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
 
   function ts() {
     var d = new Date();
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' +
+           String(d.getSeconds()).padStart(2, '0') + '.' + String(d.getMilliseconds()).padStart(3, '0');
   }
 
   function escapeHtml(s) {
@@ -1468,16 +1482,186 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     });
   }
 
+  function schedulePersistLog() {
+    if (_saveTimer) return;
+    _saveTimer = setTimeout(function () {
+      _saveTimer = null;
+      try {
+        var payload = {
+          savedAt: new Date().toISOString(),
+          device: S.device ? (S.device.name || S.device.id) : null,
+          fwMeta: S.fwMeta,
+          lastVerRes: S.lastVerRes,
+          lastSwRes: S.lastSwRes ? { mode: S.lastSwRes.mode, flags: S.lastSwRes.flags, status: S.lastSwRes.status } : null,
+          lastEuRes: S.lastEuRes ? { mode: S.lastEuRes.mode, status: S.lastEuRes.status } : null,
+          snapshots: S.snapshots.slice(-60),
+          errors: S.errors.slice(-30),
+          logs: S.logs.slice(-800),
+        };
+        localStorage.setItem(LS_KEY, JSON.stringify(payload));
+      } catch (e) {}
+    }, 600);
+  }
+
+  function updateLogBadge() {
+    var el = $('logCountBadge');
+    if (el) el.textContent = S.logs.length + ' 条' + (S.snapshots.length ? (' · ' + S.snapshots.length + '快照') : '');
+  }
+
   function log(msg, cls) {
-    S.logs.push({ t: ts(), m: msg, c: cls || '' });
-    if (S.logs.length > 500) S.logs.shift();
+    var t = ts();
+    S.logs.push({ t: t, m: msg, c: cls || '' });
+    if (S.logs.length > LOG_MAX) S.logs.shift();
+    if (cls === 'err') {
+      S.errors.push({ t: t, m: msg });
+      if (S.errors.length > 100) S.errors.shift();
+    }
+    updateLogBadge();
+    schedulePersistLog();
     var box = $('logBox');
     if (!box) return;
     var line = document.createElement('div');
     line.className = 'logline ' + (cls || '');
-    line.innerHTML = '<span class="lt">' + ts() + '</span>' + escapeHtml(msg);
+    line.innerHTML = '<span class="lt">' + t + '</span>' + escapeHtml(msg);
     box.appendChild(line);
+    while (box.childNodes.length > 400) box.removeChild(box.firstChild);
     box.scrollTop = box.scrollHeight;
+  }
+
+  function recordSnapshot(tag) {
+    var snap = {
+      t: ts(),
+      tag: tag || 'poll',
+      sw: S.lastSwRes && S.lastSwRes.ok ? {
+        flags: '0x' + S.lastSwRes.flags.toString(16).padStart(2, '0'),
+        diag: S.lastSwRes.status ? S.lastSwRes.status.diag : null,
+        diag2: S.lastSwRes.status ? S.lastSwRes.status.diag2 : null,
+        inj293: S.lastSwRes.status ? S.lastSwRes.status.inj293 : null,
+        inj3fdSet: S.lastSwRes.status ? S.lastSwRes.status.inj3fdSet : null,
+        txFail: S.lastSwRes.status ? S.lastSwRes.status.txFail : null,
+      } : null,
+      eu: S.lastEuRes && S.lastEuRes.ok ? S.lastEuRes.status : null,
+    };
+    S.snapshots.push(snap);
+    if (S.snapshots.length > SNAP_MAX) S.snapshots.shift();
+    updateLogBadge();
+    schedulePersistLog();
+  }
+
+  function buildDiagnosticReport(restored) {
+    var src = restored || {
+      savedAt: new Date().toISOString(),
+      device: S.device ? { name: S.device.name || '', id: S.device.id || '' } : null,
+      fwMeta: S.fwMeta,
+      lastVerRes: S.lastVerRes,
+      lastSwRes: S.lastSwRes ? { mode: S.lastSwRes.mode, flags: S.lastSwRes.flags, status: S.lastSwRes.status, reasons: S.lastSwRes.reasons } : null,
+      lastEuRes: S.lastEuRes ? { mode: S.lastEuRes.mode, status: S.lastEuRes.status, reasons: S.lastEuRes.reasons } : null,
+      snapshots: S.snapshots,
+      errors: S.errors,
+      logs: S.logs,
+    };
+    var header = {
+      reportVersion: 'xtbox-diag-v1',
+      generatedAt: new Date().toISOString(),
+      sourceSavedAt: src.savedAt || null,
+      url: String(window.location && window.location.href || ''),
+      userAgent: String(navigator && navigator.userAgent || ''),
+      webBluetoothSupported: BLE.supported(),
+      connected: S.connected,
+      device: src.device,
+      firmware: src.fwMeta,
+      mcuVersion: src.lastVerRes,
+      dialcompatStatus: src.lastSwRes,
+      euEapStatus: src.lastEuRes,
+      errorSummary: src.errors || [],
+      telemetrySnapshotsCount: (src.snapshots || []).length,
+      telemetrySnapshots: src.snapshots || [],
+    };
+    var lines = [
+      '================ XTBOX DIAGNOSTIC REPORT ================',
+      JSON.stringify(header, null, 2),
+      '================ EVENT & BLE HEX LOG (' + (src.logs || []).length + ') ================',
+    ];
+    (src.logs || []).forEach(function (l) {
+      lines.push(l.t + (l.c ? (' [' + l.c.toUpperCase() + '] ') : ' ') + l.m);
+    });
+    lines.push('================ END OF REPORT ================');
+    return lines.join('\n');
+  }
+
+  function downloadDiagnosticReport() {
+    var txt = buildDiagnosticReport();
+    var d = new Date();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    var fname = 'xtbox-diag-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' +
+                pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.txt';
+    try {
+      var blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 500);
+      log('已生成诊断报告文件：' + fname + '（' + txt.length + ' 字符）', 'ok');
+    } catch (e) {
+      log('浏览器不支持直接下载，自动转为复制诊断包：' + e.message, 'warn');
+      copyDiagnosticReport();
+    }
+  }
+
+  function copyDiagnosticReport() {
+    var txt = buildDiagnosticReport();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () {
+        log('完整诊断包已复制（' + txt.length + ' 字符），直接粘贴发送即可排查问题 ✓', 'ok');
+      }).catch(function () {
+        window.prompt('复制下面完整诊断包发送给我', txt);
+      });
+    } else {
+      window.prompt('复制下面完整诊断包发送给我', txt);
+    }
+  }
+
+  function stopRecording(reason) {
+    if (!S.recording) return;
+    S.recording = false;
+    if (S.recTimer) { clearInterval(S.recTimer); S.recTimer = null; }
+    var btn = $('btnRecToggle');
+    if (btn) { btn.textContent = '⏺ 车上录制 (2s)'; btn.classList.remove('danger'); }
+    if (reason) log('车上遥测录制已停止（' + reason + '），共录制 ' + S.snapshots.length + ' 条快照', 'warn');
+  }
+
+  function toggleRecording() {
+    if (S.recording) {
+      stopRecording('手动停止');
+      return;
+    }
+    if (!S.connected || !S.sess || S.busy) {
+      log('请先连接盒子再开启车上录制', 'warn');
+      return;
+    }
+    S.recording = true;
+    var btn = $('btnRecToggle');
+    if (btn) { btn.textContent = '⏹ 停止录制'; btn.classList.add('danger'); }
+    log('开始车上遥测录制（每 2 秒采样一次 CAN 门控/报文/计数快照）…', 'ok');
+    var pollOnce = function () {
+      if (!S.recording || !S.connected || !S.sess || S.busy || S.recBusy) return;
+      S.recBusy = true;
+      OTA.readEuConfig(S.sess, S.lastSwRes && S.lastSwRes.settings).then(function (er) {
+        if (er && er.ok) {
+          S.lastEuRes = er;
+          renderEuDiag(er.status);
+          recordSnapshot('rec');
+        }
+      }).catch(function () {}).then(function () { S.recBusy = false; });
+    };
+    pollOnce();
+    S.recTimer = setInterval(pollOnce, 2000);
   }
 
   function setBadge(id, text, kind) {
@@ -1582,6 +1766,7 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
         else log('← ' + hex, 'rx');
       },
       onDisconnect: function () {
+        stopRecording('蓝牙断开');
         S.connected = false; S.sess = null;
         setBadge('bleBadge', '已断开', 'warn');
         log('设备断开连接', 'warn');
@@ -1626,6 +1811,7 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     if (!S.sess) return Promise.resolve();
     $('devPanel').classList.remove('hidden');
     return OTA.readVersion(S.sess).then(function (v) {
+      S.lastVerRes = v;
       if (v.ok) {
         $('verText').textContent = v.text || '(空)';
         var kind = v.isVr4 ? 'ok' : 'warn';
@@ -1665,10 +1851,12 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
         renderEuDiag(er.status);
         log('读 EU/EAP 扩展成功（' + er.mode + '）cfg0=0x' + er.status.cfg0.toString(16).padStart(2, '0') +
             '  delay=' + er.status.delayMs + 'ms', 'ok');
+        recordSnapshot('refresh');
       } else {
         S.lastEuRes = null;
         $('euPanel').classList.add('hidden');
         $('euNotFoundHint').classList.remove('hidden');
+        recordSnapshot('refresh-no-eu');
       }
     }).catch(function (e) {
       log('刷新状态出错：' + e.message, 'err');
@@ -2000,6 +2188,19 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     var allOk = spOk && resetOk && lenOk && md5Ok && sizeOk;
     S.fwPrecheckOk = allOk;
     S.fwBytes = bytes;
+    S.fwMeta = {
+      name: displayName,
+      size: bytes.length,
+      packets: info.totalNumber,
+      otaCrc32: '0x' + crcHex,
+      sp: '0x' + sp.toString(16).toUpperCase(),
+      reset: '0x' + reset.toString(16).toUpperCase(),
+      hdrLen: hdrLen,
+      storedMd5: storedMd5,
+      calcMd5: calcMd5,
+      verStr: m ? m[0] : '',
+      precheckOk: allOk,
+    };
     if (allOk) {
       setBadge('fwBadge', '预检通过 ✓', 'ok');
       log('固件预检通过：' + displayName + '  ' + bytes.length + 'B  CRC=0x' + crcHex + '  MD5=' + calcMd5 + ' ✓', 'ok');
@@ -2064,6 +2265,7 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     var retries = parseInt($('optRetries').value, 10) || 8;
     var gap = parseInt($('optGap').value, 10) || 0;
 
+    stopRecording('开始刷写');
     S.busy = true; S.otaRunning = true;
     renderButtons();
     $('progWrap').classList.remove('hidden');
@@ -2146,6 +2348,7 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     $('btnConnect').disabled = S.busy;
     $('btnDisconnect').disabled = !S.connected || S.busy;
     $('btnRefresh').disabled = !S.connected || S.busy;
+    if ($('btnRecToggle')) $('btnRecToggle').disabled = !S.connected || S.busy;
     $('btnFlash').disabled = !canFlash;
     $('btnFlash').textContent = S.busy ? '刷写中…' : '开始刷写';
 
@@ -2177,13 +2380,41 @@ return { flash, readSwitches, writeSwitches, readEuConfig, writeEuConfig, readSe
     $('tlsscRestoreModal').addEventListener('click', function (ev) {
       if (ev.target === $('tlsscRestoreModal')) closeRestoreModal();
     });
+    $('btnRecToggle').addEventListener('click', toggleRecording);
+    $('btnExportDiag').addEventListener('click', downloadDiagnosticReport);
+    $('btnCopyDiag').addEventListener('click', copyDiagnosticReport);
     $('btnClearLog').addEventListener('click', function () {
-      S.logs = []; $('logBox').innerHTML = '';
+      S.logs = []; S.snapshots = []; S.errors = []; $('logBox').innerHTML = '';
+      updateLogBadge();
+      try { localStorage.removeItem(LS_KEY); } catch (e) {}
     });
-    $('btnCopyLog').addEventListener('click', function () {
-      var txt = S.logs.map(function (l) { return l.t + ' ' + l.m; }).join('\n');
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { log('日志已复制'); });
-      else { window.prompt('复制下面的日志', txt); }
+    // Check if previous session saved a diagnostic snapshot before reload/crash
+    try {
+      var prevRaw = localStorage.getItem(LS_KEY);
+      if (prevRaw) {
+        var prevObj = JSON.parse(prevRaw);
+        if (prevObj && prevObj.logs && prevObj.logs.length > 1) {
+          var rb = $('btnRestoreLog');
+          rb.classList.remove('hidden');
+          rb.addEventListener('click', function () {
+            var txt = buildDiagnosticReport(prevObj);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txt).then(function () {
+                log('已复制上次会话诊断包（保存于 ' + (prevObj.savedAt || '?') + '，' + txt.length + ' 字符）✓', 'ok');
+              }).catch(function () { window.prompt('上次会话诊断包', txt); });
+            } else {
+              window.prompt('上次会话诊断包', txt);
+            }
+          });
+        }
+      }
+    } catch (e) {}
+    window.addEventListener('error', function (ev) {
+      log('JS 异常：' + (ev.message || '?') + ' @ ' + (ev.lineno || 0) + ':' + (ev.colno || 0), 'err');
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      var r = ev && ev.reason;
+      log('Promise 异常：' + (r && r.message ? r.message : String(r)), 'err');
     });
     initPresets();
     renderButtons();
