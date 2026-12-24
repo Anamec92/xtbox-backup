@@ -1,0 +1,156 @@
+{
+  "fetchedAt": "2026-11-27T05:22:27.500Z",
+  "k": "GBkBYI9Qzo4zPiAHsLRQeCT9",
+  "fw": {
+    "generatedAt": "2026-11-27",
+    "list": [
+      {
+        "id": "mcu_1.1.49_261105_yl_unlocked",
+        "label": "mcu_1.1.49_261105_yl_unlocked",
+        "note": "",
+        "type": 0,
+        "size": 65072,
+        "crc32": "0xE642DEF3",
+        "sha256": "696865cf574e6bebfc3e36b797b709d466577170d18a128fedb31301a136d175",
+        "md5t": "77ECD6AF4F653F7B"
+      },
+      {
+        "id": "mcu_1.1.49_261105_dialcompat_unlocked",
+        "label": "mcu_1.1.49_261105_dialcompat_unlocked",
+        "note": "",
+        "type": 0,
+        "size": 65388,
+        "crc32": "0x9B47A5B1",
+        "sha256": "fd4aba0fccb48a752e7e8dd9463969e74feaf48a968de644970ca97a6ae216de",
+        "md5t": "D4973E9C9C05E9B2"
+      },
+      {
+        "id": "mcu_1.1.49_dialcompat_1130_eap331_nolog_persist_gog_fix",
+        "label": "测试版V3",
+        "note": "测试版，谨慎刷写，有变砖和失去保修的风险",
+        "type": 0,
+        "size": 54260,
+        "crc32": "0xEE4770A5",
+        "sha256": "a647b97d2864e3058e57226851fe755be94c6faf8fa1f4fa6181e4a957b8b02a",
+        "md5t": "2ED8E7BAE4833F1D"
+      },
+      {
+        "id": "mcu_1.1.49_dialcompat",
+        "label": "稳定版·表盘兼容（保留官方版本号 1.1.49｜支持官方表盘连接｜已实车验证）",
+        "note": "保留官方表盘连接能力的稳定版，包含打灯变道，红绿灯自动停车",
+        "type": 0,
+        "size": 53816,
+        "crc32": "0x4FF374E3",
+        "sha256": "13ed28fabef368a42698fb3494ad640fe88a1b12cc6f8ea41d0a9c791bca2a08",
+        "md5t": "D86F5188700A0F6F"
+      },
+      {
+        "id": "A1_stock_1.1.49",
+        "label": "官方原版 1.1.49（回退出入口｜刷出问题刷回它｜不带 AP 免打扰）",
+        "note": "官方原版固件，完全未改动。任何问题都可以刷回这一版。",
+        "type": 0,
+        "size": 48572,
+        "crc32": "0x0BF2721F",
+        "sha256": "e3560b8ce08166d8596e4cb161dd3482ebd56470d25e06a6e2d58714ec416237",
+        "md5t": "030788716432B472"
+      }
+    ]
+  },
+  "saved": [
+    {
+      "file": "fw/mcu_1.1.49_261105_yl_unlocked.bin",
+      "item": {
+        "id": "mcu_1.1.49_261105_yl_unlocked",
+        "label": "Model YL及26年4月后出厂Model Y",
+        "note": "包含功能:AP自动变道、红绿灯自动启停(支持高速自动暂停)、辅助AP提醒与开关断电记忆;兼容官方表盘连接，盒子原有功能不受影响。说明:本固件已完成实车验收，仅供个人学习与封闭场地临时测试，不保证长期可用;如需恢复官方原版，请直接使用官方 App(或官方小程序)恢复原厂版本即可。\n",
+        "type": 0,
+        "size": 65072,
+        "crc32": "0xE642DEF3",
+        "sha256": "696865cf574e6bebfc3e36b797b709d466577170d18a128fedb31301a136d175",
+        "md5t": "77ECD6AF4F653F7B"
+      },
+      "size": 65072,
+      "crcHex": "E642DEF3",
+      "crc32": "E642DEF3",
+      "crcMatch": true,
+      "sha256": "696865cf574e6bebfc3e36b797b709d466577170d18a128fedb31301a136d175",
+      "md5t": "77ECD6AF4F653F7B"
+    },
+    {
+      "file": "fw/mcu_1.1.49_261105_dialcompat_unlocked.bin",
+      "item": {
+        "id": "mcu_1.1.49_261105_dialcompat_unlocked",
+        "label": "Model 3/Y 稳定版，适用于全系Model3及2026年4月前出厂的ModelY(兼容官方表盘，已实车验收)。",
+        "note": "\n适用车型:Model 3(含老款及焕新版)以及2026年4月前出厂的 Model Y(2026年4月后出厂的Model Y及Model YL请选下方专用版，刷错不兼容)。包含功能:AP自动变道、红绿灯自动启停(支持高速自动暂停)、辅助AP提醒与开关断电记忆;兼容官方表盘连接，盒子原有功能不受影响。说明:本固件已完成实车验收，仅供个人学习与封闭场地临时测试，不保证长期可用;如需恢复官方原版，请直接使用官方 App(或官方小程序)恢复原厂版本即可。\n",
+        "type": 0,
+        "size": 65388,
+        "crc32": "0x9B47A5B1",
+        "sha256": "fd4aba0fccb48a752e7e8dd9463969e74feaf48a968de644970ca97a6ae216de",
+        "md5t": "D4973E9C9C05E9B2"
+      },
+      "size": 65388,
+      "crcHex": "9B47A5B1",
+      "crc32": "9B47A5B1",
+      "crcMatch": true,
+      "sha256": "fd4aba0fccb48a752e7e8dd9463969e74feaf48a968de644970ca97a6ae216de",
+      "md5t": "D4973E9C9C05E9B2"
+    },
+    {
+      "file": "fw/mcu_1.1.49_dialcompat_1130_eap331_nolog_persist_gog_fix.bin",
+      "item": {
+        "id": "mcu_1.1.49_dialcompat_1130_eap331_nolog_persist_gog_fix",
+        "label": "测试版V3",
+        "note": "测试版，谨慎刷写，有变砖和失去保修的风险",
+        "type": 0,
+        "size": 54260,
+        "crc32": "0xEE4770A5",
+        "sha256": "a647b97d2864e3058e57226851fe755be94c6faf8fa1f4fa6181e4a957b8b02a",
+        "md5t": "2ED8E7BAE4833F1D"
+      },
+      "size": 54260,
+      "crcHex": "EE4770A5",
+      "crc32": "EE4770A5",
+      "crcMatch": true,
+      "sha256": "a647b97d2864e3058e57226851fe755be94c6faf8fa1f4fa6181e4a957b8b02a",
+      "md5t": "2ED8E7BAE4833F1D"
+    },
+    {
+      "file": "fw/mcu_1.1.49_dialcompat.bin",
+      "item": {
+        "id": "mcu_1.1.49_dialcompat",
+        "label": "稳定版·表盘兼容（保留官方版本号 1.1.49｜支持官方表盘连接｜已实车验证）",
+        "note": "保留官方表盘连接能力的稳定版，包含打灯变道，红绿灯自动停车",
+        "type": 0,
+        "size": 53816,
+        "crc32": "0x4FF374E3",
+        "sha256": "13ed28fabef368a42698fb3494ad640fe88a1b12cc6f8ea41d0a9c791bca2a08",
+        "md5t": "D86F5188700A0F6F"
+      },
+      "size": 53816,
+      "crcHex": "4FF374E3",
+      "crcMatch": true,
+      "sha256": "13ed28fabef368a42698fb3494ad640fe88a1b12cc6f8ea41d0a9c791bca2a08",
+      "crc32": "4FF374E3",
+      "md5t": "D86F5188700A0F6F"
+    },
+    {
+      "file": "fw/A1_stock_1.1.49.bin",
+      "item": {
+        "id": "A1_stock_1.1.49",
+        "label": "官方原版 1.1.49（回退出入口｜刷出问题刷回它｜不带 AP 免打扰）",
+        "note": "官方原版固件，完全未改动。任何问题都可以刷回这一版。",
+        "type": 0,
+        "size": 48572,
+        "crc32": "0x0BF2721F",
+        "sha256": "e3560b8ce08166d8596e4cb161dd3482ebd56470d25e06a6e2d58714ec416237",
+        "md5t": "030788716432B472"
+      },
+      "size": 48572,
+      "crcHex": "0BF2721F",
+      "crcMatch": true,
+      "sha256": "e3560b8ce08166d8596e4cb161dd3482ebd56470d25e06a6e2d58714ec416237",
+      "crc32": "0BF2721F",
+      "md5t": "030788716432B472"
+    }
+  ]
+}

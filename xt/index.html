@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>XT盒子 · 本地刷写台</title>
+<link rel="stylesheet" href="style.css?v=23">
+</head>
+<body>
+
+<header>
+  <h1>XT盒子 · 本地刷写台</h1>
+  <p class="sub">手机直连盒子 · 不经过任何服务器鉴权</p>
+  <p class="sub" id="feVersion" style="font-size:11px;opacity:.65;margin:2px 0 0">前端版本 FE-v23 · 2026-12-12</p>
+</header>
+
+<div class="notice" role="note" aria-label="重要提示">
+  <p class="notice__main">本固件仅供自行研究，<b>永久免费</b>。</p>
+  <p class="notice__sub">如您通过任何渠道付费购买本固件，请向卖家或交易平台申请退款。</p>
+</div>
+
+<main>
+
+  <!-- 1. 连接 -->
+  <section class="card">
+    <div class="hd">
+      <h2>1 · 连接盒子</h2>
+      <span class="badge" id="bleBadge">未连接</span>
+    </div>
+    <p class="hint" id="bleHint">点下面的按钮，系统会弹出蓝牙选择器，选名字以 <b>XiaoteBox</b> 开头的设备。</p>
+    <div class="row">
+      <button id="btnConnect" class="primary">选择盒子并连接</button>
+      <button id="btnDisconnect" class="ghost" disabled>断开</button>
+      <button id="btnRefresh" class="ghost" disabled>刷新状态</button>
+    </div>
+  </section>
+
+  <!-- 2. 功能开关（连上盒子即可开/关功能，不必刷新固件） -->
+  <section class="card" id="devPanel">
+    <div class="hd">
+      <h2>2 · 功能开关</h2>
+      <span class="badge" id="swBadge">未连接</span>
+    </div>
+    <p class="hint" id="swIntro">连上盒子后，这里会列出可开/关的功能，勾选即时写入盒子并自动回读校验。<b>不必重新刷固件</b>即可改开关；用「解锁版」固件时开关不受授权限制。</p>
+    <dl class="kv">
+      <dt>MCU 版本</dt>
+      <dd><span id="verText">—</span> <span class="badge sm" id="verBadge">—</span></dd>
+    </dl>
+    <div id="authBanner" class="hint hidden"></div>
+    <div id="swWrap" class="switches"></div>
+    <p class="hint">开关改动会立即写入盒子。写入后自动回读校验，回读一致才算成功。</p>
+
+    <div class="hd" style="margin-top:18px">
+      <h2 style="font-size:15px">设备调试日志</h2>
+      <span class="badge" id="devLogBadge">—</span>
+    </div>
+    <pre id="devLog" class="devlog">还没收到设备日志（刷完实验版固件并连上盒子后会出现）</pre>
+    <p class="hint">
+      由固件里挂的调试通道上报。看三项：<b>固件读到的 flags</b>（网页写进去没有）、
+      <b>0x3FD 钩子命中次数</b>（补丁有没有被执行，0 次说明整个方案没生效）、
+      <b>最后命中层级 b40-42</b>（应为 7）。这三项能直接区分「开关没写进去」和「补丁没跑」。
+      <b>DMS 版固件</b>还会多显示「0x3FD 钩子命中 / 实际清 bit43 次数」——
+      前者在收帧、后者 >0 才说明车内摄像头 DMS 真的被抑制。
+    </p>
+
+    <div class="hd hidden" style="margin-top:18px">
+      <h2 style="font-size:15px">0x370 EPAS 侦察</h2>
+      <span class="badge" id="epasBadge">—</span>
+    </div>
+    <pre id="epasBox" class="devlog hidden">这一版固件没有 0x370 侦察（状态页只有 4 页）。</pre>
+    <p class="hint hidden">
+      只收不发。若「收帧计数」一直是 0，说明 Chassis CAN（13/14）上没有 0x370，
+      或者 CAN2 滤波没装上 —— 两种情况都不用继续做发送。
+    </p>
+
+    <div class="hd" style="margin-top:18px">
+      <h2 style="font-size:15px">诊断实时回传</h2>
+      <span class="badge" id="diagBadge">—</span>
+    </div>
+    <p class="hint" id="diagHint">
+      连上盒子后每 2 秒读一次状态页，把 0x370 诊断快照 POST 到服务器
+      <code>/diag/report</code>，按天落 JSONL。计数是 u8（模 256），
+      单次快照的字面值会骗人（<code>ckok</code> 字面 7 / 真值 263 就是典型），
+      有完整时间线才能看出「AP 接管 → 注入 → 退出」的全过程。
+      刷写中、页面切到后台时自动停手，不跟 OTA 抢 BLE 带宽。
+    </p>
+    <label class="swrow" style="margin-top:6px">
+      <input type="checkbox" id="chkDiagPush" checked>
+      <span><b>实时回传诊断快照</b><i>关闭后仍可手动点「刷新状态」，只是不再自动轮询与上报</i></span>
+    </label>
+  </section>
+
+  <!-- 3. 固件 -->
+  <section class="card">
+    <div class="hd">
+      <h2>3 · 选择固件</h2>
+      <span class="badge" id="fwBadge">—</span>
+    </div>
+    <label class="field">
+      <span>固件</span>
+      <select id="fwSelect"></select>
+      <button id="fwRefresh" type="button" title="重新读取 fw/manifest.json（后台上传/删除后点一下）"
+              style="margin-left:6px;padding:4px 10px;border-radius:8px;border:1px solid var(--line,#333);
+                     background:transparent;color:inherit;cursor:pointer;font-size:13px">🔄 刷新</button>
+    </label>
+    <p class="note" id="fwNote"></p>
+    <dl class="kv">
+      <dt>大小</dt><dd id="fwSize">—</dd>
+      <dt>头长字段</dt><dd id="fwLen">—</dd>
+      <dt>完整性值</dt><dd id="fwMd5">—</dd>
+      <dt>CRC32</dt><dd id="fwCrc">—</dd>
+      <dt>向量表</dt><dd id="fwVector">—</dd>
+      <dt>版本串</dt><dd id="fwVerStr">—</dd>
+    </dl>
+  </section>
+
+  <!-- 4. 刷写 -->
+  <section class="card">
+    <div class="hd">
+      <h2>4 · 刷写</h2>
+      <span class="hint" id="flashHint"></span>
+    </div>
+
+    <div class="opts">
+      <label class="field sm">
+        <span>每包重试</span>
+        <input id="optRetries" type="number" min="1" max="20" value="8">
+      </label>
+      <label class="field sm">
+        <span>包间延时 (ms)</span>
+        <input id="optGap" type="number" min="0" max="500" value="0">
+      </label>
+    </div>
+    <p class="hint">安卓上如果频繁丢包，把「包间延时」调到 10–20ms。</p>
+
+    <label class="agree">
+      <input type="checkbox" id="ckAgree">
+      <span>我知道刷写有风险：中途断电会停在 bootloader，回退需重刷官方原版。</span>
+    </label>
+
+    <div class="row">
+      <button id="btnFlash" class="primary big" disabled>开始刷写</button>
+    </div>
+
+    <div class="hidden" id="startSeqRow">
+      <p class="hint warn" id="startSeqHint"></p>
+      <p class="hint warn">续刷能否成功取决于设备是否保留了前面已写入的分片，没有实机验证过。而且失败那一包之前的「补丁」可能已经写进去、跳转目标却没写完，所以续刷救不了半写的固件——<b>从头刷、不要续刷</b>。</p>
+    </div>
+
+    <div class="hidden" id="progWrap">
+      <div class="prog"><div class="bar" id="progBar"></div></div>
+      <div class="progmeta">
+        <span id="progPct">0%</span>
+        <span id="progText"></span>
+      </div>
+    </div>
+
+    <p class="msg" id="otaMsg"></p>
+  </section>
+
+  <!-- 日志 -->
+  <section class="card">
+    <div class="hd">
+      <h2>日志</h2>
+      <span class="row tight">
+        <button id="btnCopyLog" class="ghost sm">复制</button>
+        <button id="btnClearLog" class="ghost sm">清空</button>
+      </span>
+    </div>
+    <div id="logBox" class="logbox"></div>
+  </section>
+
+</main>
+
+<footer>
+  <p>页面只托管在本地服务器上，所有 BLE 通信直接在手机与盒子之间完成。</p>
+</footer>
+
+<script src="lib/xtbox-protocol.js?v=23"></script>
+<script src="lib/ota.js?v=23"></script>
+<script src="lib/ble-web.js?v=23"></script>
+<script src="app.js?v=23"></script>
+</body>
+</html>
